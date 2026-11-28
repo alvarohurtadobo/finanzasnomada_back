@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.env
+npm-debug.log*
+.DS_Store
+
+# Datos personales de origen. No versionar.
+/Finanzas Alvaro Jan 2026 - Flujo de Caja USD.csv

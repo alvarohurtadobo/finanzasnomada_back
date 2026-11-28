@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Finanzas Nómada</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        margin: 2rem auto;
+        max-width: 40rem;
+        line-height: 1.4;
+      }
+      pre {
+        background: #f4f4f4;
+        padding: 1rem;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Finanzas Nómada</h1>
+    <p>Comprueba que el backend responde y que PostgreSQL está conectado.</p>
+    <form id="health-form">
+      <button type="submit">Consultar GET /health</button>
+    </form>
+    <pre id="resultado">Aún no se consultó.</pre>
+    <script>
+      const resultado = document.getElementById('resultado');
+
+      async function consultar() {
+        resultado.textContent = 'Consultando…';
+        try {
+          const respuesta = await fetch('/health');
+          const cuerpo = await respuesta.json();
+          resultado.textContent = JSON.stringify(cuerpo, null, 2);
+        } catch (error) {
+          resultado.textContent =
+            error instanceof Error ? error.message : String(error);
+        }
+      }
+
+      document.getElementById('health-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        void consultar();
+      });
+
+      void consultar();
+    </script>
+  </body>
+</html>
