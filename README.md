@@ -2,6 +2,17 @@
 
 API en NestJS y TypeScript, con PostgreSQL y TypeORM. La moneda de presentación es USD. Los importes se guardan en positivo. Los gastos previstos van en `transactions` con estado `pending`; no hay tabla `commitments`.
 
+## Partida doble
+
+Una transacción `posted` es un asiento y sus patas son las filas de `lines`.
+
+- `side` dice si la línea va al débito o al crédito. `amount` es siempre positivo y está en la moneda de la transacción (`transactions.currency_id`).
+- Débitos y créditos cuadran en esa moneda. Por ejemplo, comprar 0.001 BTC con 100 USD queda así: débito de 100 a Binance BTC con `quantity` 0.001, y crédito de 100 a Bank of America.
+- `quantity` son las unidades en la moneda de la cuenta. Va solo, y siempre, cuando la cuenta tiene una moneda distinta de la de la transacción.
+- Una transacción `posted` necesita moneda y al menos dos líneas.
+
+Postgres comprueba estas reglas al hacer COMMIT, con triggers de restricción diferidos. Así la cabecera y las líneas se pueden insertar en cualquier orden dentro de la misma transacción de base. `synchronize` no crea triggers, por eso los instala [src/lines/balance.guard.ts](src/lines/balance.guard.ts) cada vez que arranca la app.
+
 ## Requisitos
 
 - Node.js 20 o superior (en esta máquina hay Node 24)

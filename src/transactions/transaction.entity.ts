@@ -23,13 +23,18 @@ export enum TransactionRecurrence {
 
 /**
  * En `pending`, el importe y la moneda viven en esta fila.
- * En `posted`, la moneda de cada pata la define la cuenta de la línea.
+ * En `posted`, el asiento vive en sus líneas: `currency` es la moneda en la que
+ * se expresan los `amount` de todas ellas, y débitos y créditos cuadran en esa moneda.
  * Los importes, cuando existen, son positivos. No hay tabla de commitments.
  */
 @Entity('transactions')
 @Check(
   'transactions_pending_has_money',
   `"status" <> 'pending' OR ("currency_id" IS NOT NULL AND "amount" IS NOT NULL)`,
+)
+@Check(
+  'transactions_posted_has_currency',
+  `"status" <> 'posted' OR "currency_id" IS NOT NULL`,
 )
 @Check('transactions_amount_positive', `"amount" IS NULL OR "amount" > 0`)
 export class Transaction {

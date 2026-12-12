@@ -8,27 +8,51 @@
       body {
         font-family: sans-serif;
         margin: 2rem auto;
-        max-width: 40rem;
+        max-width: 52rem;
         line-height: 1.4;
       }
-      pre {
+      pre,
+      table {
         background: #f4f4f4;
+        width: 100%;
+      }
+      pre {
         padding: 1rem;
         overflow: auto;
+      }
+      table {
+        border-collapse: collapse;
+        margin: 0 0 1.5rem;
+      }
+      th,
+      td {
+        border: 1px solid #ddd;
+        padding: 0.35rem 0.6rem;
+        text-align: left;
+      }
+      th {
+        background: #e7e7e7;
+      }
+      h2 {
+        margin-bottom: 0.4rem;
       }
     </style>
   </head>
   <body>
     <h1>Finanzas Nómada</h1>
-    <p>Comprueba que el backend responde y que PostgreSQL está conectado.</p>
+    <p>Comprueba la conexión y el catálogo precargado. No hay movimientos.</p>
     <form id="health-form">
       <button type="submit">Consultar GET /health</button>
     </form>
     <pre id="resultado">Aún no se consultó.</pre>
+    <h2>Monedas</h2>
+    <div id="monedas">Cargando…</div>
+    <h2>Cuentas</h2>
+    <div id="cuentas">Cargando…</div>
     <script>
       const resultado = document.getElementById('resultado');
 
-      async function consultar() {
+      async function consultarSalud() {
         resultado.textContent = 'Consultando…';
         try {
           const respuesta = await fetch('/health');
@@ -40,12 +64,91 @@
         }
       }
 
+      function tabla(columnas, filas) {
+        const table = document.createElement('table');
+        const head = document.createElement('tr');
+        for (const columna of columnas) {
+          const th = document.createElement('th');
+          th.textContent = columna;
+          head.appendChild(th);
+        }
+        table.appendChild(head);
+        for (const fila of filas) {
+          const tr = document.createElement('tr');
+          for (const celda of fila) {
+            const td = document.createElement('td');
+            td.textContent = celda;
+            tr.appendChild(td);
+          }
+          table.appendChild(tr);
+        }
+        return table;
+      }
+
+      async function cargarCatalogo() {
+        const monedas = document.getElementById('monedas');
+        const cuentas = document.getElementById('cuentas');
+        try {
+          const [respuestaMonedas, respuestaCuentas] = await Promise.all([
+            fetch('/currencies'),
+            fetch('/accounts'),
+          ]);
+          const currencies = await respuestaMonedas.json();
+          const accounts = await respuestaCuentas.json();
+          monedas.replaceChildren(
+            tabla(
+              ['Código', 'Nombre', 'Clase', 'Presentación'],
+              currencies.map((row) => [
+                row.code,
+                row.name,
+                row.kind,
+                row.isPresentation ? 'sí' : 'no',
+              ]),
+            ),
+          );
+
+          const grupos = [];
+          const indice = new Map();
+          for (const account of accounts) {
+            const titulo = account.parent ?? 'Sin sección';
+            if (!indice.has(titulo)) {
+              const grupo = { titulo, filas: [] };
+              indice.set(titulo, grupo);
+              grupos.push(grupo);
+            }
+            indice.get(titulo).filas.push(account);
+          }
+          cuentas.replaceChildren();
+          for (const grupo of grupos) {
+            const heading = document.createElement('h3');
+            heading.textContent = grupo.titulo;
+            cuentas.appendChild(heading);
+            cuentas.appendChild(
+              tabla(
+                ['Nombre', 'Tipo', 'Rol', 'Moneda'],
+                grupo.filas.map((row) => [
+                  row.name,
+                  row.kind,
+                  row.role,
+                  row.currency ?? '',
+                ]),
+              ),
+            );
+          }
+        } catch (error) {
+          const mensaje = error instanceof Error ? error.message : String(error);
+          monedas.textContent = mensaje;
+          cuentas.textContent = mensaje;
+        }
+      }
+
       document.getElementById('health-form').addEventListener('submit', (event) => {
         event.preventDefault();
-        void consultar();
+        void consultarSalud();
       });
 
-      void consultar();
+      void consultarSalud();
+      void cargarCatalogo();
     </script>
   </body>
 </html>
