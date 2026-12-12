@@ -5,5 +5,5 @@ coverage
 npm-debug.log*
 .DS_Store
 
-# Datos personales de origen. No versionar.
-/Finanzas Alvaro Jan 2026 - Flujo de Caja USD.csv
+# Datos personales reales (spreadsheet de origen y similares). No versionar.
+/personal_usage/
