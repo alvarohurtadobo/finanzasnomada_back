@@ -36,6 +36,40 @@
       h2 {
         margin-bottom: 0.4rem;
       }
+      .row-actions {
+        display: flex;
+        gap: 0.35rem;
+        flex-wrap: wrap;
+      }
+      form.currency-form {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+        gap: 0.5rem 0.75rem;
+        align-items: end;
+        margin: 0 0 1rem;
+        padding: 0.75rem;
+        background: #f4f4f4;
+        border: 1px solid #ddd;
+      }
+      form.currency-form label {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        font-size: 0.9rem;
+      }
+      form.currency-form .actions {
+        display: flex;
+        gap: 0.35rem;
+        flex-wrap: wrap;
+      }
+      #monedas-msg {
+        min-height: 1.25rem;
+        margin: 0 0 0.75rem;
+        color: #444;
+      }
+      #monedas-msg.error {
+        color: #a40000;
+      }
     </style>
   </head>
   <body>
@@ -46,11 +80,43 @@
     </form>
     <pre id="resultado">Aún no se consultó.</pre>
     <h2>Monedas</h2>
+    <p id="monedas-msg"></p>
+    <form id="currency-form" class="currency-form">
+      <input type="hidden" id="currency-id" value="" />
+      <label>
+        Código
+        <input id="currency-code" name="code" required maxlength="16" />
+      </label>
+      <label>
+        Nombre
+        <input id="currency-name" name="name" required maxlength="160" />
+      </label>
+      <label>
+        Clase
+        <select id="currency-kind" name="kind" required>
+          <option value="fiat">fiat</option>
+          <option value="crypto">crypto</option>
+          <option value="security">security</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button type="submit" id="currency-submit">Agregar</button>
+        <button type="button" id="currency-cancel" hidden>Cancelar</button>
+      </div>
+    </form>
     <div id="monedas">Cargando…</div>
     <h2>Cuentas</h2>
     <div id="cuentas">Cargando…</div>
     <script>
       const resultado = document.getElementById('resultado');
+      const monedasMsg = document.getElementById('monedas-msg');
+      const currencyForm = document.getElementById('currency-form');
+      const currencyId = document.getElementById('currency-id');
+      const currencyCode = document.getElementById('currency-code');
+      const currencyName = document.getElementById('currency-name');
+      const currencyKind = document.getElementById('currency-kind');
+      const currencySubmit = document.getElementById('currency-submit');
+      const currencyCancel = document.getElementById('currency-cancel');
 
       async function consultarSalud() {
         resultado.textContent = 'Consultando…';
@@ -62,6 +128,26 @@
           resultado.textContent =
             error instanceof Error ? error.message : String(error);
         }
+      }
+
+      function setMonedasMsg(texto, esError = false) {
+        monedasMsg.textContent = texto;
+        monedasMsg.classList.toggle('error', esError);
+      }
+
+      async function leerError(respuesta) {
+        try {
+          const cuerpo = await respuesta.json();
+          if (cuerpo && typeof cuerpo.message === 'string') {
+            return cuerpo.message;
+          }
+          if (cuerpo && Array.isArray(cuerpo.message)) {
+            return cuerpo.message.join(', ');
+          }
+        } catch {
+          /* sin cuerpo JSON */
+        }
+        return `Error ${respuesta.status}`;
       }
 
       function tabla(columnas, filas) {
@@ -77,12 +163,93 @@
           const tr = document.createElement('tr');
           for (const celda of fila) {
             const td = document.createElement('td');
-            td.textContent = celda;
+            if (celda instanceof Node) {
+              td.appendChild(celda);
+            } else {
+              td.textContent = celda;
+            }
             tr.appendChild(td);
           }
           table.appendChild(tr);
         }
         return table;
+      }
+
+      function resetCurrencyForm() {
+        currencyId.value = '';
+        currencyCode.value = '';
+        currencyName.value = '';
+        currencyKind.value = 'fiat';
+        currencyCode.disabled = false;
+        currencySubmit.textContent = 'Agregar';
+        currencyCancel.hidden = true;
+      }
+
+      function editarMoneda(row) {
+        currencyId.value = row.id;
+        currencyCode.value = row.code;
+        currencyName.value = row.name;
+        currencyKind.value = row.kind;
+        currencySubmit.textContent = 'Guardar';
+        currencyCancel.hidden = false;
+        setMonedasMsg(`Editando ${row.code}`);
+        currencyCode.focus();
+      }
+
+      async function eliminarMoneda(row) {
+        if (row.isPresentation) {
+          setMonedasMsg('USD es la moneda de presentación y no se puede eliminar', true);
+          return;
+        }
+        const ok = window.confirm(`¿Eliminar la moneda ${row.code}?`);
+        if (!ok) {
+          return;
+        }
+        setMonedasMsg(`Eliminando ${row.code}…`);
+        try {
+          const respuesta = await fetch(`/currencies/${row.id}`, {
+            method: 'DELETE',
+          });
+          if (!respuesta.ok) {
+            setMonedasMsg(await leerError(respuesta), true);
+            return;
+          }
+          setMonedasMsg(`Eliminada ${row.code}`);
+          if (currencyId.value === row.id) {
+            resetCurrencyForm();
+          }
+          await cargarCatalogo();
+        } catch (error) {
+          setMonedasMsg(
+            error instanceof Error ? error.message : String(error),
+            true,
+          );
+        }
+      }
+
+      function accionesMoneda(row) {
+        const wrap = document.createElement('div');
+        wrap.className = 'row-actions';
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.textContent = 'Editar';
+        editBtn.addEventListener('click', () => editarMoneda(row));
+        wrap.appendChild(editBtn);
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.textContent = 'Eliminar';
+        deleteBtn.disabled = row.isPresentation;
+        deleteBtn.title = row.isPresentation
+          ? 'La moneda de presentación no se puede eliminar'
+          : '';
+        deleteBtn.addEventListener('click', () => {
+          void eliminarMoneda(row);
+        });
+        wrap.appendChild(deleteBtn);
+
+        return wrap;
       }
 
       async function cargarCatalogo() {
@@ -93,16 +260,23 @@
             fetch('/currencies'),
             fetch('/accounts'),
           ]);
+          if (!respuestaMonedas.ok) {
+            throw new Error(await leerError(respuestaMonedas));
+          }
+          if (!respuestaCuentas.ok) {
+            throw new Error(await leerError(respuestaCuentas));
+          }
           const currencies = await respuestaMonedas.json();
           const accounts = await respuestaCuentas.json();
           monedas.replaceChildren(
             tabla(
-              ['Código', 'Nombre', 'Clase', 'Presentación'],
+              ['Código', 'Nombre', 'Clase', 'Presentación', 'Acciones'],
               currencies.map((row) => [
                 row.code,
                 row.name,
                 row.kind,
                 row.isPresentation ? 'sí' : 'no',
+                accionesMoneda(row),
               ]),
             ),
           );
@@ -141,6 +315,50 @@
           cuentas.textContent = mensaje;
         }
       }
+
+      currencyForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const payload = {
+          code: currencyCode.value.trim(),
+          name: currencyName.value.trim(),
+          kind: currencyKind.value,
+        };
+        const editingId = currencyId.value;
+        const creando = !editingId;
+        setMonedasMsg(creando ? 'Agregando…' : 'Guardando…');
+        try {
+          const respuesta = await fetch(
+            creando ? '/currencies' : `/currencies/${editingId}`,
+            {
+              method: creando ? 'POST' : 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            },
+          );
+          if (!respuesta.ok) {
+            setMonedasMsg(await leerError(respuesta), true);
+            return;
+          }
+          const guardada = await respuesta.json();
+          setMonedasMsg(
+            creando
+              ? `Agregada ${guardada.code}`
+              : `Actualizada ${guardada.code}`,
+          );
+          resetCurrencyForm();
+          await cargarCatalogo();
+        } catch (error) {
+          setMonedasMsg(
+            error instanceof Error ? error.message : String(error),
+            true,
+          );
+        }
+      });
+
+      currencyCancel.addEventListener('click', () => {
+        resetCurrencyForm();
+        setMonedasMsg('');
+      });
 
       document.getElementById('health-form').addEventListener('submit', (event) => {
         event.preventDefault();
