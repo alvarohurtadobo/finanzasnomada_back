@@ -40,49 +40,20 @@ export class AccountsSeed implements OnModuleInit {
       relations: { parent: true, currency: true },
     });
 
-    const saved = existing
-      ? await this.align(existing, node, parent, currency)
-      : await this.accounts.save(
-          this.accounts.create({
-            name: node.name,
-            kind: node.kind,
-            role: node.role,
-            parent,
-            currency,
-          }),
-        );
+    const saved =
+      existing ??
+      (await this.accounts.save(
+        this.accounts.create({
+          name: node.name,
+          kind: node.kind,
+          role: node.role,
+          parent,
+          currency,
+        }),
+      ));
 
     for (const child of node.children ?? []) {
       await this.ensure(child, saved, byCode);
     }
-  }
-
-  private async align(
-    existing: Account,
-    node: SheetAccount,
-    parent: Account | null,
-    currency: Currency | null,
-  ): Promise<Account> {
-    let changed = false;
-    if (existing.kind !== node.kind) {
-      existing.kind = node.kind;
-      changed = true;
-    }
-    if (existing.role !== node.role) {
-      existing.role = node.role;
-      changed = true;
-    }
-    if ((existing.currency?.id ?? null) !== (currency?.id ?? null)) {
-      existing.currency = currency;
-      changed = true;
-    }
-    if ((existing.parent?.id ?? null) !== (parent?.id ?? null)) {
-      existing.parent = parent;
-      changed = true;
-    }
-    if (!changed) {
-      return existing;
-    }
-    return this.accounts.save(existing);
   }
 }

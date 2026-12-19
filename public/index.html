@@ -41,7 +41,7 @@
         gap: 0.35rem;
         flex-wrap: wrap;
       }
-      form.currency-form {
+      form.catalog-form {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
         gap: 0.5rem 0.75rem;
@@ -51,23 +51,23 @@
         background: #f4f4f4;
         border: 1px solid #ddd;
       }
-      form.currency-form label {
+      form.catalog-form label {
         display: flex;
         flex-direction: column;
         gap: 0.2rem;
         font-size: 0.9rem;
       }
-      form.currency-form .actions {
+      form.catalog-form .actions {
         display: flex;
         gap: 0.35rem;
         flex-wrap: wrap;
       }
-      #monedas-msg {
+      .catalog-msg {
         min-height: 1.25rem;
         margin: 0 0 0.75rem;
         color: #444;
       }
-      #monedas-msg.error {
+      .catalog-msg.error {
         color: #a40000;
       }
     </style>
@@ -80,8 +80,8 @@
     </form>
     <pre id="resultado">Aún no se consultó.</pre>
     <h2>Monedas</h2>
-    <p id="monedas-msg"></p>
-    <form id="currency-form" class="currency-form">
+    <p id="monedas-msg" class="catalog-msg"></p>
+    <form id="currency-form" class="catalog-form">
       <input type="hidden" id="currency-id" value="" />
       <label>
         Código
@@ -106,10 +106,60 @@
     </form>
     <div id="monedas">Cargando…</div>
     <h2>Cuentas</h2>
+    <p id="cuentas-msg" class="catalog-msg"></p>
+    <form id="account-form" class="catalog-form">
+      <input type="hidden" id="account-id" value="" />
+      <label>
+        Nombre
+        <input id="account-name" name="name" required maxlength="160" />
+      </label>
+      <label>
+        Tipo
+        <select id="account-kind" name="kind" required>
+          <option value="asset">asset</option>
+          <option value="liability">liability</option>
+          <option value="income">income</option>
+          <option value="expense" selected>expense</option>
+          <option value="equity">equity</option>
+        </select>
+      </label>
+      <label>
+        Rol
+        <select id="account-role" name="role" required>
+          <option value="cash">cash</option>
+          <option value="credit_card">credit_card</option>
+          <option value="custody">custody</option>
+          <option value="receivable">receivable</option>
+          <option value="investment">investment</option>
+          <option value="category" selected>category</option>
+          <option value="fx_gain">fx_gain</option>
+          <option value="fx_loss">fx_loss</option>
+          <option value="reconciliation_diff">reconciliation_diff</option>
+          <option value="opening">opening</option>
+        </select>
+      </label>
+      <label>
+        Sección
+        <select id="account-parent" name="parentId">
+          <option value="">Sin sección</option>
+        </select>
+      </label>
+      <label>
+        Moneda
+        <select id="account-currency" name="currencyId">
+          <option value="">Sin moneda</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button type="submit" id="account-submit">Agregar</button>
+        <button type="button" id="account-cancel" hidden>Cancelar</button>
+      </div>
+    </form>
     <div id="cuentas">Cargando…</div>
     <script>
       const resultado = document.getElementById('resultado');
       const monedasMsg = document.getElementById('monedas-msg');
+      const cuentasMsg = document.getElementById('cuentas-msg');
       const currencyForm = document.getElementById('currency-form');
       const currencyId = document.getElementById('currency-id');
       const currencyCode = document.getElementById('currency-code');
@@ -117,6 +167,17 @@
       const currencyKind = document.getElementById('currency-kind');
       const currencySubmit = document.getElementById('currency-submit');
       const currencyCancel = document.getElementById('currency-cancel');
+      const accountForm = document.getElementById('account-form');
+      const accountId = document.getElementById('account-id');
+      const accountName = document.getElementById('account-name');
+      const accountKind = document.getElementById('account-kind');
+      const accountRole = document.getElementById('account-role');
+      const accountParent = document.getElementById('account-parent');
+      const accountCurrency = document.getElementById('account-currency');
+      const accountSubmit = document.getElementById('account-submit');
+      const accountCancel = document.getElementById('account-cancel');
+
+      let catalogAccounts = [];
 
       async function consultarSalud() {
         resultado.textContent = 'Consultando…';
@@ -130,9 +191,9 @@
         }
       }
 
-      function setMonedasMsg(texto, esError = false) {
-        monedasMsg.textContent = texto;
-        monedasMsg.classList.toggle('error', esError);
+      function setMsg(elemento, texto, esError = false) {
+        elemento.textContent = texto;
+        elemento.classList.toggle('error', esError);
       }
 
       async function leerError(respuesta) {
@@ -180,7 +241,6 @@
         currencyCode.value = '';
         currencyName.value = '';
         currencyKind.value = 'fiat';
-        currencyCode.disabled = false;
         currencySubmit.textContent = 'Agregar';
         currencyCancel.hidden = true;
       }
@@ -192,35 +252,40 @@
         currencyKind.value = row.kind;
         currencySubmit.textContent = 'Guardar';
         currencyCancel.hidden = false;
-        setMonedasMsg(`Editando ${row.code}`);
+        setMsg(monedasMsg, `Editando ${row.code}`);
         currencyCode.focus();
       }
 
       async function eliminarMoneda(row) {
         if (row.isPresentation) {
-          setMonedasMsg('USD es la moneda de presentación y no se puede eliminar', true);
+          setMsg(
+            monedasMsg,
+            'USD es la moneda de presentación y no se puede eliminar',
+            true,
+          );
           return;
         }
         const ok = window.confirm(`¿Eliminar la moneda ${row.code}?`);
         if (!ok) {
           return;
         }
-        setMonedasMsg(`Eliminando ${row.code}…`);
+        setMsg(monedasMsg, `Eliminando ${row.code}…`);
         try {
           const respuesta = await fetch(`/currencies/${row.id}`, {
             method: 'DELETE',
           });
           if (!respuesta.ok) {
-            setMonedasMsg(await leerError(respuesta), true);
+            setMsg(monedasMsg, await leerError(respuesta), true);
             return;
           }
-          setMonedasMsg(`Eliminada ${row.code}`);
+          setMsg(monedasMsg, `Eliminada ${row.code}`);
           if (currencyId.value === row.id) {
             resetCurrencyForm();
           }
           await cargarCatalogo();
         } catch (error) {
-          setMonedasMsg(
+          setMsg(
+            monedasMsg,
             error instanceof Error ? error.message : String(error),
             true,
           );
@@ -252,6 +317,167 @@
         return wrap;
       }
 
+      function hijasDe(id) {
+        const ids = new Set();
+        const stack = [id];
+        while (stack.length) {
+          const actual = stack.pop();
+          for (const cuenta of catalogAccounts) {
+            if (cuenta.parentId === actual && !ids.has(cuenta.id)) {
+              ids.add(cuenta.id);
+              stack.push(cuenta.id);
+            }
+          }
+        }
+        return ids;
+      }
+
+      function etiquetaCuenta(row) {
+        return row.parent ? `${row.parent} / ${row.name}` : row.name;
+      }
+
+      function rellenarSelectores(currencies, accounts, editingId) {
+        const parentActual = accountParent.value;
+        const currencyActual = accountCurrency.value;
+        const bloqueadas = editingId ? hijasDe(editingId) : new Set();
+        if (editingId) {
+          bloqueadas.add(editingId);
+        }
+
+        accountParent.replaceChildren();
+        const sinSeccion = document.createElement('option');
+        sinSeccion.value = '';
+        sinSeccion.textContent = 'Sin sección';
+        accountParent.appendChild(sinSeccion);
+        for (const cuenta of accounts) {
+          if (bloqueadas.has(cuenta.id)) {
+            continue;
+          }
+          const option = document.createElement('option');
+          option.value = cuenta.id;
+          option.textContent = etiquetaCuenta(cuenta);
+          accountParent.appendChild(option);
+        }
+        if ([...accountParent.options].some((opt) => opt.value === parentActual)) {
+          accountParent.value = parentActual;
+        }
+
+        accountCurrency.replaceChildren();
+        const sinMoneda = document.createElement('option');
+        sinMoneda.value = '';
+        sinMoneda.textContent = 'Sin moneda';
+        accountCurrency.appendChild(sinMoneda);
+        for (const moneda of currencies) {
+          const option = document.createElement('option');
+          option.value = moneda.id;
+          option.textContent = `${moneda.code} · ${moneda.name}`;
+          accountCurrency.appendChild(option);
+        }
+        if (
+          [...accountCurrency.options].some((opt) => opt.value === currencyActual)
+        ) {
+          accountCurrency.value = currencyActual;
+        }
+      }
+
+      function resetAccountForm() {
+        accountId.value = '';
+        accountName.value = '';
+        accountKind.value = 'expense';
+        accountRole.value = 'category';
+        accountParent.value = '';
+        accountCurrency.value = '';
+        accountSubmit.textContent = 'Agregar';
+        accountCancel.hidden = true;
+        rellenarSelectores(
+          [...accountCurrency.options]
+            .filter((opt) => opt.value)
+            .map((opt) => ({
+              id: opt.value,
+              code: opt.textContent.split(' · ')[0],
+              name: opt.textContent.split(' · ').slice(1).join(' · '),
+            })),
+          catalogAccounts,
+        );
+      }
+
+      function editarCuenta(row) {
+        accountId.value = row.id;
+        accountName.value = row.name;
+        accountKind.value = row.kind;
+        accountRole.value = row.role;
+        rellenarSelectores(
+          [...accountCurrency.options]
+            .filter((opt) => opt.value)
+            .map((opt) => ({
+              id: opt.value,
+              code: opt.textContent.split(' · ')[0],
+              name: opt.textContent.split(' · ').slice(1).join(' · '),
+            })),
+          catalogAccounts,
+          row.id,
+        );
+        accountParent.value = row.parentId ?? '';
+        accountCurrency.value = row.currencyId ?? '';
+        accountSubmit.textContent = 'Guardar';
+        accountCancel.hidden = false;
+        setMsg(cuentasMsg, `Editando ${row.name}`);
+        accountName.focus();
+      }
+
+      async function eliminarCuenta(row) {
+        const ok = window.confirm(`¿Eliminar la cuenta ${row.name}?`);
+        if (!ok) {
+          return;
+        }
+        setMsg(cuentasMsg, `Eliminando ${row.name}…`);
+        try {
+          const respuesta = await fetch(`/accounts/${row.id}`, {
+            method: 'DELETE',
+          });
+          if (!respuesta.ok) {
+            setMsg(cuentasMsg, await leerError(respuesta), true);
+            return;
+          }
+          setMsg(cuentasMsg, `Eliminada ${row.name}`);
+          if (accountId.value === row.id) {
+            resetAccountForm();
+          }
+          await cargarCatalogo();
+        } catch (error) {
+          setMsg(
+            cuentasMsg,
+            error instanceof Error ? error.message : String(error),
+            true,
+          );
+        }
+      }
+
+      function accionesCuenta(row, tieneHijas) {
+        const wrap = document.createElement('div');
+        wrap.className = 'row-actions';
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.textContent = 'Editar';
+        editBtn.addEventListener('click', () => editarCuenta(row));
+        wrap.appendChild(editBtn);
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.textContent = 'Eliminar';
+        deleteBtn.disabled = tieneHijas;
+        deleteBtn.title = tieneHijas
+          ? 'Primero elimina o mueve las cuentas hijas'
+          : '';
+        deleteBtn.addEventListener('click', () => {
+          void eliminarCuenta(row);
+        });
+        wrap.appendChild(deleteBtn);
+
+        return wrap;
+      }
+
       async function cargarCatalogo() {
         const monedas = document.getElementById('monedas');
         const cuentas = document.getElementById('cuentas');
@@ -268,6 +494,9 @@
           }
           const currencies = await respuestaMonedas.json();
           const accounts = await respuestaCuentas.json();
+          catalogAccounts = accounts;
+          rellenarSelectores(currencies, accounts, accountId.value || undefined);
+
           monedas.replaceChildren(
             tabla(
               ['Código', 'Nombre', 'Clase', 'Presentación', 'Acciones'],
@@ -281,6 +510,9 @@
             ),
           );
 
+          const conHijas = new Set(
+            accounts.filter((row) => row.parentId).map((row) => row.parentId),
+          );
           const grupos = [];
           const indice = new Map();
           for (const account of accounts) {
@@ -299,12 +531,13 @@
             cuentas.appendChild(heading);
             cuentas.appendChild(
               tabla(
-                ['Nombre', 'Tipo', 'Rol', 'Moneda'],
+                ['Nombre', 'Tipo', 'Rol', 'Moneda', 'Acciones'],
                 grupo.filas.map((row) => [
                   row.name,
                   row.kind,
                   row.role,
                   row.currency ?? '',
+                  accionesCuenta(row, conHijas.has(row.id)),
                 ]),
               ),
             );
@@ -325,7 +558,7 @@
         };
         const editingId = currencyId.value;
         const creando = !editingId;
-        setMonedasMsg(creando ? 'Agregando…' : 'Guardando…');
+        setMsg(monedasMsg, creando ? 'Agregando…' : 'Guardando…');
         try {
           const respuesta = await fetch(
             creando ? '/currencies' : `/currencies/${editingId}`,
@@ -336,11 +569,12 @@
             },
           );
           if (!respuesta.ok) {
-            setMonedasMsg(await leerError(respuesta), true);
+            setMsg(monedasMsg, await leerError(respuesta), true);
             return;
           }
           const guardada = await respuesta.json();
-          setMonedasMsg(
+          setMsg(
+            monedasMsg,
             creando
               ? `Agregada ${guardada.code}`
               : `Actualizada ${guardada.code}`,
@@ -348,7 +582,8 @@
           resetCurrencyForm();
           await cargarCatalogo();
         } catch (error) {
-          setMonedasMsg(
+          setMsg(
+            monedasMsg,
             error instanceof Error ? error.message : String(error),
             true,
           );
@@ -357,7 +592,55 @@
 
       currencyCancel.addEventListener('click', () => {
         resetCurrencyForm();
-        setMonedasMsg('');
+        setMsg(monedasMsg, '');
+      });
+
+      accountForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const payload = {
+          name: accountName.value.trim(),
+          kind: accountKind.value,
+          role: accountRole.value,
+          parentId: accountParent.value || null,
+          currencyId: accountCurrency.value || null,
+        };
+        const editingId = accountId.value;
+        const creando = !editingId;
+        setMsg(cuentasMsg, creando ? 'Agregando…' : 'Guardando…');
+        try {
+          const respuesta = await fetch(
+            creando ? '/accounts' : `/accounts/${editingId}`,
+            {
+              method: creando ? 'POST' : 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            },
+          );
+          if (!respuesta.ok) {
+            setMsg(cuentasMsg, await leerError(respuesta), true);
+            return;
+          }
+          const guardada = await respuesta.json();
+          setMsg(
+            cuentasMsg,
+            creando
+              ? `Agregada ${guardada.name}`
+              : `Actualizada ${guardada.name}`,
+          );
+          resetAccountForm();
+          await cargarCatalogo();
+        } catch (error) {
+          setMsg(
+            cuentasMsg,
+            error instanceof Error ? error.message : String(error),
+            true,
+          );
+        }
+      });
+
+      accountCancel.addEventListener('click', () => {
+        resetAccountForm();
+        setMsg(cuentasMsg, '');
       });
 
       document.getElementById('health-form').addEventListener('submit', (event) => {
