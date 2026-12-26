@@ -70,6 +70,59 @@
       .catalog-msg.error {
         color: #a40000;
       }
+      .cuentas-arbol {
+        border: 1px solid #ddd;
+        background: #f4f4f4;
+      }
+      .cuentas-cabecera,
+      .cuenta-fila {
+        display: grid;
+        grid-template-columns: minmax(12rem, 2fr) 6rem 8rem 5rem auto;
+        gap: 0.5rem;
+        align-items: center;
+        padding: 0.35rem 0.6rem;
+      }
+      .cuentas-cabecera {
+        background: #e7e7e7;
+        font-weight: 700;
+        border-bottom: 1px solid #ddd;
+      }
+      .cuenta-nodo details {
+        border-top: 1px solid #ddd;
+      }
+      .cuenta-nodo > .cuenta-fila,
+      .cuenta-hoja {
+        border-top: 1px solid #ddd;
+      }
+      .cuenta-nodo details > summary {
+        list-style: none;
+        cursor: pointer;
+      }
+      .cuenta-nodo details > summary::-webkit-details-marker {
+        display: none;
+      }
+      .cuenta-nombre {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        min-width: 0;
+      }
+      .cuenta-toggle {
+        width: 1rem;
+        flex: 0 0 1rem;
+        color: #444;
+      }
+      .cuenta-hijas {
+        background: #ececec;
+      }
+      .cuenta-hijas .cuenta-fila,
+      .cuenta-hijas .cuenta-hoja {
+        background: #f7f7f7;
+      }
+      .cuenta-hijas .cuenta-hijas .cuenta-fila,
+      .cuenta-hijas .cuenta-hijas .cuenta-hoja {
+        background: #fff;
+      }
     </style>
   </head>
   <body>
@@ -178,6 +231,7 @@
       const accountCancel = document.getElementById('account-cancel');
 
       let catalogAccounts = [];
+      const cuentasAbiertas = new Set();
 
       async function consultarSalud() {
         resultado.textContent = 'Consultando…';
@@ -421,8 +475,9 @@
         accountCurrency.value = row.currencyId ?? '';
         accountSubmit.textContent = 'Guardar';
         accountCancel.hidden = false;
+        abrirAncestros(row);
         setMsg(cuentasMsg, `Editando ${row.name}`);
-        accountName.focus();
+        void cargarCatalogo().then(() => accountName.focus());
       }
 
       async function eliminarCuenta(row) {
@@ -460,7 +515,11 @@
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.textContent = 'Editar';
-        editBtn.addEventListener('click', () => editarCuenta(row));
+        editBtn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          editarCuenta(row);
+        });
         wrap.appendChild(editBtn);
 
         const deleteBtn = document.createElement('button');
@@ -470,12 +529,112 @@
         deleteBtn.title = tieneHijas
           ? 'Primero elimina o mueve las cuentas hijas'
           : '';
-        deleteBtn.addEventListener('click', () => {
+        deleteBtn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
           void eliminarCuenta(row);
         });
         wrap.appendChild(deleteBtn);
 
         return wrap;
+      }
+
+      function abrirAncestros(account) {
+        let actual = account;
+        while (actual?.parentId) {
+          cuentasAbiertas.add(actual.parentId);
+          actual = catalogAccounts.find((row) => row.id === actual.parentId);
+        }
+      }
+
+      function filaCuenta(row, tieneHijas, profundidad) {
+        const fila = document.createElement('div');
+        fila.className = 'cuenta-fila';
+
+        const nombre = document.createElement('div');
+        nombre.className = 'cuenta-nombre';
+        nombre.style.paddingLeft = `${profundidad * 1.15}rem`;
+        const toggle = document.createElement('span');
+        toggle.className = 'cuenta-toggle';
+        toggle.textContent = tieneHijas ? '▸' : '';
+        nombre.appendChild(toggle);
+        const etiqueta = document.createElement('span');
+        etiqueta.textContent = row.name;
+        nombre.appendChild(etiqueta);
+        fila.appendChild(nombre);
+
+        for (const valor of [row.kind, row.role, row.currency ?? '']) {
+          const celda = document.createElement('span');
+          celda.textContent = valor;
+          fila.appendChild(celda);
+        }
+        fila.appendChild(accionesCuenta(row, tieneHijas));
+        return fila;
+      }
+
+      function renderNodoCuenta(row, hijosPorPadre, profundidad) {
+        const hijas = hijosPorPadre.get(row.id) ?? [];
+        const wrap = document.createElement('div');
+        wrap.className = hijas.length ? 'cuenta-nodo' : 'cuenta-hoja';
+
+        if (!hijas.length) {
+          wrap.appendChild(filaCuenta(row, false, profundidad));
+          return wrap;
+        }
+
+        const details = document.createElement('details');
+        details.dataset.id = row.id;
+        details.open = cuentasAbiertas.has(row.id);
+        const summary = document.createElement('summary');
+        const fila = filaCuenta(row, true, profundidad);
+        const toggle = fila.querySelector('.cuenta-toggle');
+        toggle.textContent = details.open ? '▾' : '▸';
+        summary.appendChild(fila);
+        details.appendChild(summary);
+
+        const caja = document.createElement('div');
+        caja.className = 'cuenta-hijas';
+        for (const hija of hijas) {
+          caja.appendChild(renderNodoCuenta(hija, hijosPorPadre, profundidad + 1));
+        }
+        details.appendChild(caja);
+        details.addEventListener('toggle', () => {
+          toggle.textContent = details.open ? '▾' : '▸';
+          if (details.open) {
+            cuentasAbiertas.add(row.id);
+          } else {
+            cuentasAbiertas.delete(row.id);
+          }
+        });
+        wrap.appendChild(details);
+        return wrap;
+      }
+
+      function renderArbolCuentas(accounts) {
+        const arbol = document.createElement('div');
+        arbol.className = 'cuentas-arbol';
+
+        const cabecera = document.createElement('div');
+        cabecera.className = 'cuentas-cabecera';
+        for (const titulo of ['Nombre', 'Tipo', 'Rol', 'Moneda', 'Acciones']) {
+          const celda = document.createElement('span');
+          celda.textContent = titulo;
+          cabecera.appendChild(celda);
+        }
+        arbol.appendChild(cabecera);
+
+        const hijosPorPadre = new Map();
+        for (const account of accounts) {
+          const clave = account.parentId ?? '';
+          if (!hijosPorPadre.has(clave)) {
+            hijosPorPadre.set(clave, []);
+          }
+          hijosPorPadre.get(clave).push(account);
+        }
+        for (const raiz of hijosPorPadre.get('') ?? []) {
+          arbol.appendChild(renderNodoCuenta(raiz, hijosPorPadre, 0));
+        }
+        return arbol;
       }
 
       async function cargarCatalogo() {
@@ -510,38 +669,7 @@
             ),
           );
 
-          const conHijas = new Set(
-            accounts.filter((row) => row.parentId).map((row) => row.parentId),
-          );
-          const grupos = [];
-          const indice = new Map();
-          for (const account of accounts) {
-            const titulo = account.parent ?? 'Sin sección';
-            if (!indice.has(titulo)) {
-              const grupo = { titulo, filas: [] };
-              indice.set(titulo, grupo);
-              grupos.push(grupo);
-            }
-            indice.get(titulo).filas.push(account);
-          }
-          cuentas.replaceChildren();
-          for (const grupo of grupos) {
-            const heading = document.createElement('h3');
-            heading.textContent = grupo.titulo;
-            cuentas.appendChild(heading);
-            cuentas.appendChild(
-              tabla(
-                ['Nombre', 'Tipo', 'Rol', 'Moneda', 'Acciones'],
-                grupo.filas.map((row) => [
-                  row.name,
-                  row.kind,
-                  row.role,
-                  row.currency ?? '',
-                  accionesCuenta(row, conHijas.has(row.id)),
-                ]),
-              ),
-            );
-          }
+          cuentas.replaceChildren(renderArbolCuentas(accounts));
         } catch (error) {
           const mensaje = error instanceof Error ? error.message : String(error);
           monedas.textContent = mensaje;
@@ -627,6 +755,7 @@
               ? `Agregada ${guardada.name}`
               : `Actualizada ${guardada.name}`,
           );
+          abrirAncestros(guardada);
           resetAccountForm();
           await cargarCatalogo();
         } catch (error) {
