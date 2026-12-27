@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, QueryFailedError, Repository } from 'typeorm';
 import { accountRankKey, sheetAccountRank } from '../catalog/sheet-accounts';
 import { Currency } from '../currencies/currency.entity';
+import { Line } from '../lines/line.entity';
 import { Account, AccountKind, AccountRole } from './account.entity';
 
 export type AccountView = {
@@ -116,6 +117,15 @@ export class AccountsService {
     if (input.currencyId !== undefined) {
       const currency = await this.resolveCurrency(input.currencyId);
       if ((row.currency?.id ?? null) !== (currency?.id ?? null)) {
+        // Cambiar la moneda dejaría mal puesto el `quantity` de sus líneas.
+        const used = await this.accounts.manager.exists(Line, {
+          where: { account: { id: row.id } },
+        });
+        if (used) {
+          throw new ConflictException(
+            `No se puede cambiar la moneda de ${row.name}: ya tiene movimientos`,
+          );
+        }
         row.currency = currency;
         touched = true;
       }
@@ -186,7 +196,9 @@ export class AccountsService {
       throw new BadRequestException('La sección padre no es válida');
     }
     if (currentId && parentId === currentId) {
-      throw new BadRequestException('Una cuenta no puede ser padre de sí misma');
+      throw new BadRequestException(
+        'Una cuenta no puede ser padre de sí misma',
+      );
     }
 
     const parent = await this.accounts.findOne({
@@ -227,7 +239,9 @@ export class AccountsService {
     if (typeof currencyId !== 'string') {
       throw new BadRequestException('La moneda no es válida');
     }
-    const currency = await this.currencies.findOne({ where: { id: currencyId } });
+    const currency = await this.currencies.findOne({
+      where: { id: currencyId },
+    });
     if (!currency) {
       throw new NotFoundException('La moneda no existe');
     }
@@ -246,9 +260,7 @@ export class AccountsService {
       },
     });
     if (clash && clash.id !== currentId) {
-      throw new ConflictException(
-        `Ya existe la cuenta ${name} en esa sección`,
-      );
+      throw new ConflictException(`Ya existe la cuenta ${name} en esa sección`);
     }
   }
 
@@ -258,7 +270,9 @@ export class AccountsService {
     }
     const name = raw.trim();
     if (name.length > 160) {
-      throw new BadRequestException('El nombre no puede superar 160 caracteres');
+      throw new BadRequestException(
+        'El nombre no puede superar 160 caracteres',
+      );
     }
     return name;
   }

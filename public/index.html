@@ -123,15 +123,82 @@
       .cuenta-hijas .cuenta-hijas .cuenta-hoja {
         background: #fff;
       }
+      form#tx-form {
+        grid-template-columns: 10rem minmax(0, 1fr) 14rem;
+      }
+      #tx-form > label > input,
+      #tx-form > label > select {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      #tx-lines,
+      .tx-pie,
+      #tx-form > .actions {
+        grid-column: 1 / -1;
+      }
+      .tx-linea {
+        display: grid;
+        grid-template-columns: 6.5rem minmax(10rem, 1fr) 7rem 7rem auto;
+        gap: 0.4rem;
+        align-items: center;
+        margin-bottom: 0.4rem;
+      }
+      .tx-linea select,
+      .tx-linea input {
+        min-width: 0;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .tx-pie {
+        display: flex;
+        gap: 0.75rem;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      #tx-cuadre.descuadre {
+        color: #a40000;
+      }
+      .tx-detalle {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
     </style>
   </head>
   <body>
     <h1>Finanzas Nómada</h1>
-    <p>Comprueba la conexión y el catálogo precargado. No hay movimientos.</p>
+    <p>Registra movimientos y administra el catálogo.</p>
     <form id="health-form">
       <button type="submit">Consultar GET /health</button>
     </form>
     <pre id="resultado">Aún no se consultó.</pre>
+    <h2>Transacciones</h2>
+    <p id="tx-msg" class="catalog-msg"></p>
+    <form id="tx-form" class="catalog-form">
+      <input type="hidden" id="tx-id" value="" />
+      <label>
+        Fecha
+        <input type="date" id="tx-date" required />
+      </label>
+      <label>
+        Descripción
+        <input id="tx-memo" />
+      </label>
+      <label>
+        Moneda
+        <select id="tx-currency" required></select>
+      </label>
+      <div id="tx-lines"></div>
+      <div class="tx-pie">
+        <button type="button" id="tx-add-line">Agregar línea</button>
+        <span id="tx-cuadre"></span>
+      </div>
+      <div class="actions">
+        <button type="submit" id="tx-submit">Agregar</button>
+        <button type="button" id="tx-cancel" hidden>Cancelar</button>
+      </div>
+    </form>
+    <div id="transacciones">Cargando…</div>
     <h2>Monedas</h2>
     <p id="monedas-msg" class="catalog-msg"></p>
     <form id="currency-form" class="catalog-form">
@@ -670,6 +737,8 @@
           );
 
           cuentas.replaceChildren(renderArbolCuentas(accounts));
+          actualizarCatalogoTx(currencies);
+          await cargarTransacciones();
         } catch (error) {
           const mensaje = error instanceof Error ? error.message : String(error);
           monedas.textContent = mensaje;
@@ -775,6 +844,346 @@
       document.getElementById('health-form').addEventListener('submit', (event) => {
         event.preventDefault();
         void consultarSalud();
+      });
+
+      const txForm = document.getElementById('tx-form');
+      const txMsg = document.getElementById('tx-msg');
+      const txId = document.getElementById('tx-id');
+      const txDate = document.getElementById('tx-date');
+      const txMemo = document.getElementById('tx-memo');
+      const txCurrency = document.getElementById('tx-currency');
+      const txLines = document.getElementById('tx-lines');
+      const txCuadre = document.getElementById('tx-cuadre');
+      const txSubmit = document.getElementById('tx-submit');
+      const txCancel = document.getElementById('tx-cancel');
+      let catalogCurrencies = [];
+      let opcionesCuenta = [];
+
+      function hoy() {
+        const d = new Date();
+        const mes = String(d.getMonth() + 1).padStart(2, '0');
+        const dia = String(d.getDate()).padStart(2, '0');
+        return `${d.getFullYear()}-${mes}-${dia}`;
+      }
+
+      function opcion(value, texto) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = texto;
+        return option;
+      }
+
+      function normalizarDecimal(valor) {
+        return valor.trim().replace(',', '.');
+      }
+
+      function actualizarCatalogoTx(currencies) {
+        catalogCurrencies = currencies;
+        const actual = txCurrency.value;
+        txCurrency.replaceChildren(
+          ...currencies.map((m) => opcion(m.id, `${m.code} · ${m.name}`)),
+        );
+        const principal = currencies.find((m) => m.isPresentation);
+        txCurrency.value = currencies.some((m) => m.id === actual)
+          ? actual
+          : (principal?.id ?? '');
+
+        const hijos = new Map();
+        for (const cuenta of catalogAccounts) {
+          const clave = cuenta.parentId ?? '';
+          if (!hijos.has(clave)) hijos.set(clave, []);
+          hijos.get(clave).push(cuenta);
+        }
+        opcionesCuenta = [];
+        const recorrer = (clave, ruta) => {
+          for (const cuenta of hijos.get(clave) ?? []) {
+            const nombre = ruta ? `${ruta} / ${cuenta.name}` : cuenta.name;
+            opcionesCuenta.push({
+              id: cuenta.id,
+              texto: cuenta.currency ? `${nombre} (${cuenta.currency})` : nombre,
+            });
+            recorrer(cuenta.id, nombre);
+          }
+        };
+        recorrer('', '');
+
+        if (!txLines.children.length) {
+          resetTxForm();
+          return;
+        }
+        for (const fila of txLines.children) {
+          rellenarCuentasLinea(fila.querySelector('.tx-account'));
+        }
+        refrescarLineas();
+      }
+
+      function rellenarCuentasLinea(select, valor = select.value) {
+        select.replaceChildren(
+          opcion('', 'Elige una cuenta'),
+          ...opcionesCuenta.map((c) => opcion(c.id, c.texto)),
+        );
+        select.value = opcionesCuenta.some((c) => c.id === valor) ? valor : '';
+      }
+
+      function agregarLinea(linea) {
+        const fila = document.createElement('div');
+        fila.className = 'tx-linea';
+
+        const side = document.createElement('select');
+        side.className = 'tx-side';
+        side.setAttribute('aria-label', 'Lado');
+        side.append(opcion('debit', 'Débito'), opcion('credit', 'Crédito'));
+        side.value = linea.side;
+
+        const account = document.createElement('select');
+        account.className = 'tx-account';
+        account.setAttribute('aria-label', 'Cuenta');
+        account.required = true;
+        rellenarCuentasLinea(account, linea.accountId ?? '');
+
+        const amount = document.createElement('input');
+        amount.className = 'tx-amount';
+        amount.inputMode = 'decimal';
+        amount.required = true;
+        amount.placeholder = 'Importe';
+        amount.setAttribute('aria-label', 'Importe');
+        amount.value = linea.amount ?? '';
+
+        const quantityBox = document.createElement('span');
+        const quantity = document.createElement('input');
+        quantity.className = 'tx-quantity';
+        quantity.inputMode = 'decimal';
+        quantity.value = linea.quantity ?? '';
+        quantityBox.appendChild(quantity);
+
+        const quitar = document.createElement('button');
+        quitar.type = 'button';
+        quitar.className = 'tx-quitar';
+        quitar.textContent = 'Quitar';
+        quitar.addEventListener('click', () => {
+          fila.remove();
+          refrescarLineas();
+        });
+
+        fila.append(side, account, amount, quantityBox, quitar);
+        txLines.appendChild(fila);
+      }
+
+      function monedaAjena(accountId) {
+        const cuenta = catalogAccounts.find((c) => c.id === accountId);
+        return cuenta?.currencyId && cuenta.currencyId !== txCurrency.value
+          ? cuenta.currency
+          : null;
+      }
+
+      function refrescarLineas() {
+        const filas = [...txLines.children];
+        for (const fila of filas) {
+          const ajena = monedaAjena(fila.querySelector('.tx-account').value);
+          const quantity = fila.querySelector('.tx-quantity');
+          quantity.hidden = !ajena;
+          quantity.required = Boolean(ajena);
+          quantity.placeholder = ajena ? `Unidades ${ajena}` : '';
+          quantity.setAttribute('aria-label', quantity.placeholder);
+          if (!ajena) quantity.value = '';
+          fila.querySelector('.tx-quitar').disabled = filas.length <= 2;
+        }
+        mostrarCuadre();
+      }
+
+      function mostrarCuadre() {
+        const importes = [...txLines.children].map((fila) => ({
+          side: fila.querySelector('.tx-side').value,
+          valor: normalizarDecimal(fila.querySelector('.tx-amount').value),
+        }));
+        if (importes.every((i) => !i.valor)) {
+          txCuadre.textContent = '';
+          txCuadre.classList.remove('descuadre');
+          return;
+        }
+        if (importes.some((i) => i.valor && !/^\d+(\.\d+)?$/.test(i.valor))) {
+          txCuadre.textContent = 'Hay un importe no válido';
+          txCuadre.classList.add('descuadre');
+          return;
+        }
+        const escala = Math.max(
+          0,
+          ...importes.map((i) => i.valor.split('.')[1]?.length ?? 0),
+        );
+        let debitos = 0n;
+        let creditos = 0n;
+        for (const { side, valor } of importes) {
+          const [entero, fraccion = ''] = (valor || '0').split('.');
+          const n = BigInt(entero + fraccion.padEnd(escala, '0'));
+          if (side === 'debit') debitos += n;
+          else creditos += n;
+        }
+        const formato = (n) => {
+          const texto = n.toString().padStart(escala + 1, '0');
+          return escala
+            ? `${texto.slice(0, -escala)}.${texto.slice(-escala)}`
+            : texto;
+        };
+        const codigo =
+          catalogCurrencies.find((m) => m.id === txCurrency.value)?.code ?? '';
+        const cuadra = debitos === creditos;
+        txCuadre.textContent = `Débitos ${formato(debitos)} · Créditos ${formato(creditos)} ${codigo}${cuadra ? '' : ' · No cuadra'}`;
+        txCuadre.classList.toggle('descuadre', !cuadra);
+      }
+
+      function resetTxForm() {
+        txId.value = '';
+        txDate.value = hoy();
+        txMemo.value = '';
+        const principal = catalogCurrencies.find((m) => m.isPresentation);
+        txCurrency.value = principal?.id ?? '';
+        txLines.replaceChildren();
+        agregarLinea({ side: 'debit' });
+        agregarLinea({ side: 'credit' });
+        txSubmit.textContent = 'Agregar';
+        txCancel.hidden = true;
+        refrescarLineas();
+      }
+
+      function editarTx(row) {
+        txId.value = row.id;
+        txDate.value = row.occurredOn ?? '';
+        txMemo.value = row.memo ?? '';
+        txCurrency.value = row.currencyId ?? '';
+        txLines.replaceChildren();
+        for (const linea of row.lines) agregarLinea(linea);
+        txSubmit.textContent = 'Guardar';
+        txCancel.hidden = false;
+        refrescarLineas();
+        setMsg(txMsg, `Editando ${row.memo || 'transacción'}`);
+        txMemo.focus();
+      }
+
+      async function eliminarTx(row) {
+        if (!window.confirm('¿Eliminar esta transacción?')) return;
+        setMsg(txMsg, 'Eliminando…');
+        try {
+          const respuesta = await fetch(`/transactions/${row.id}`, {
+            method: 'DELETE',
+          });
+          if (!respuesta.ok) {
+            setMsg(txMsg, await leerError(respuesta), true);
+            return;
+          }
+          if (txId.value === row.id) resetTxForm();
+          setMsg(txMsg, 'Transacción eliminada');
+          await cargarTransacciones();
+        } catch (error) {
+          setMsg(txMsg, error instanceof Error ? error.message : String(error), true);
+        }
+      }
+
+      async function cargarTransacciones() {
+        const destino = document.getElementById('transacciones');
+        try {
+          const respuesta = await fetch('/transactions');
+          if (!respuesta.ok) throw new Error(await leerError(respuesta));
+          const rows = await respuesta.json();
+          if (!rows.length) {
+            destino.textContent = 'Todavía no hay transacciones.';
+            return;
+          }
+          destino.replaceChildren(
+            tabla(
+              ['Fecha', 'Descripción', 'Líneas', 'Acciones'],
+              rows.map((row) => {
+                const detalle = document.createElement('ul');
+                detalle.className = 'tx-detalle';
+                for (const linea of row.lines) {
+                  const li = document.createElement('li');
+                  const lado = linea.side === 'debit' ? 'Débito' : 'Crédito';
+                  const unidades =
+                    linea.quantity === null
+                      ? ''
+                      : ` (${linea.quantity} ${linea.quantityCurrency ?? ''})`;
+                  li.textContent = `${lado} · ${linea.account} · ${linea.amount} ${row.currency ?? ''}${unidades}`;
+                  detalle.appendChild(li);
+                }
+                const acciones = document.createElement('div');
+                acciones.className = 'row-actions';
+                if (row.status === 'posted') {
+                  const editar = document.createElement('button');
+                  editar.type = 'button';
+                  editar.textContent = 'Editar';
+                  editar.addEventListener('click', () => editarTx(row));
+                  const eliminar = document.createElement('button');
+                  eliminar.type = 'button';
+                  eliminar.textContent = 'Eliminar';
+                  eliminar.addEventListener('click', () => void eliminarTx(row));
+                  acciones.append(editar, eliminar);
+                } else {
+                  acciones.textContent = row.status;
+                }
+                return [row.occurredOn ?? '', row.memo ?? '', detalle, acciones];
+              }),
+            ),
+          );
+        } catch (error) {
+          destino.textContent = error instanceof Error ? error.message : String(error);
+        }
+      }
+
+      document.getElementById('tx-add-line').addEventListener('click', () => {
+        agregarLinea({ side: 'debit' });
+        refrescarLineas();
+      });
+      txForm.addEventListener('input', refrescarLineas);
+      txForm.addEventListener('change', refrescarLineas);
+      txCancel.addEventListener('click', () => {
+        resetTxForm();
+        setMsg(txMsg, '');
+      });
+
+      txForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const payload = {
+          occurredOn: txDate.value,
+          memo: txMemo.value.trim() || null,
+          currencyId: txCurrency.value,
+          lines: [...txLines.children].map((fila) => {
+            const accountId = fila.querySelector('.tx-account').value;
+            return {
+              accountId,
+              side: fila.querySelector('.tx-side').value,
+              amount: normalizarDecimal(fila.querySelector('.tx-amount').value),
+              quantity: monedaAjena(accountId)
+                ? normalizarDecimal(fila.querySelector('.tx-quantity').value)
+                : null,
+            };
+          }),
+        };
+        const editingId = txId.value;
+        txSubmit.disabled = true;
+        setMsg(txMsg, editingId ? 'Guardando…' : 'Agregando…');
+        try {
+          const respuesta = await fetch(
+            editingId ? `/transactions/${editingId}` : '/transactions',
+            {
+              method: editingId ? 'PUT' : 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            },
+          );
+          if (!respuesta.ok) {
+            setMsg(txMsg, await leerError(respuesta), true);
+            return;
+          }
+          setMsg(
+            txMsg,
+            editingId ? 'Transacción actualizada' : 'Transacción agregada',
+          );
+          resetTxForm();
+          await cargarTransacciones();
+        } catch (error) {
+          setMsg(txMsg, error instanceof Error ? error.message : String(error), true);
+        } finally {
+          txSubmit.disabled = false;
+        }
       });
 
       void consultarSalud();

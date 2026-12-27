@@ -4,6 +4,10 @@ Registro de decisiones de diseño, la más nueva arriba. Cada una dice qué se d
 
 ## Tomadas
 
+### 2026-12-27 · CRUD simple de transacciones
+- El CRUD de `/transactions` maneja solo transacciones `posted` y guarda cabecera y líneas juntas. Editar reemplaza el asiento completo (`PUT`).
+- Una cuenta con movimientos no puede cambiar de moneda, para que el `quantity` de sus líneas siga siendo válido. Responde a los puntos 1 y 5.
+
 ### 2026-12-12 · Partida doble con lado explícito y cuadre en la moneda de la transacción
 - Cada línea tiene `side` (`debit`/`credit`) y `amount` positivo. Responde al punto 6: el signo sale del lado, no de un negativo manual.
 - `amount` está en la moneda de la transacción y débitos y créditos cuadran en esa moneda. `quantity` son las unidades en la moneda de la cuenta, cuando difiere (por ejemplo 0.001 BTC comprados con 100 USD). Es el modelo de Beancount (costo y peso de la línea). Responde a los puntos 1 y 5.
