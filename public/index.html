@@ -8,8 +8,23 @@
       body {
         font-family: sans-serif;
         margin: 2rem auto;
-        max-width: 52rem;
+        padding: 0 1.5rem;
+        max-width: 110rem;
         line-height: 1.4;
+      }
+      .columnas {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+        gap: 1.5rem;
+        align-items: start;
+      }
+      .columnas > section {
+        container-type: inline-size;
+      }
+      @media (max-width: 56rem) {
+        .columnas {
+          grid-template-columns: minmax(0, 1fr);
+        }
       }
       pre,
       table {
@@ -18,6 +33,7 @@
       }
       pre {
         padding: 1rem;
+        box-sizing: border-box;
         overflow: auto;
       }
       table {
@@ -77,10 +93,15 @@
       .cuentas-cabecera,
       .cuenta-fila {
         display: grid;
-        grid-template-columns: minmax(12rem, 2fr) 6rem 8rem 5rem auto;
-        gap: 0.5rem;
+        grid-template-columns: minmax(0, 1fr) 4rem 5.5rem 4rem 8rem;
+        gap: 0.4rem;
+        font-size: 0.9rem;
         align-items: center;
         padding: 0.35rem 0.6rem;
+      }
+      .cuenta-fila > span,
+      .cuenta-nombre {
+        overflow-wrap: anywhere;
       }
       .cuentas-cabecera {
         background: #e7e7e7;
@@ -124,7 +145,7 @@
         background: #fff;
       }
       form#tx-form {
-        grid-template-columns: 10rem minmax(0, 1fr) 14rem;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.3fr);
       }
       #tx-form > label > input,
       #tx-form > label > select {
@@ -138,7 +159,7 @@
       }
       .tx-linea {
         display: grid;
-        grid-template-columns: 6.5rem minmax(10rem, 1fr) 7rem 7rem auto;
+        grid-template-columns: 6rem minmax(0, 1fr) 6rem 6rem auto;
         gap: 0.4rem;
         align-items: center;
         margin-bottom: 0.4rem;
@@ -163,6 +184,37 @@
         padding: 0;
         list-style: none;
       }
+      #monedas,
+      #cuentas,
+      #transacciones {
+        overflow-x: auto;
+      }
+      @container (max-width: 38rem) {
+        .columnas th,
+        .columnas td {
+          padding: 0.3rem 0.35rem;
+          font-size: 0.9rem;
+        }
+        .cuentas-cabecera,
+        .cuenta-fila {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 4rem 8rem;
+        }
+        .cuentas-cabecera > :first-child,
+        .cuenta-nombre {
+          grid-column: 1 / -1;
+        }
+        .tx-linea {
+          grid-template-columns: 6rem minmax(0, 1fr) minmax(0, 1fr) auto;
+          padding-bottom: 0.4rem;
+          border-bottom: 1px solid #ddd;
+        }
+        .tx-linea .tx-account {
+          grid-column: 2 / -1;
+        }
+        .tx-linea .tx-amount {
+          grid-column: 2;
+        }
+      }
     </style>
   </head>
   <body>
@@ -172,110 +224,116 @@
       <button type="submit">Consultar GET /health</button>
     </form>
     <pre id="resultado">Aún no consultado.</pre>
-    <h2>Transacciones</h2>
-    <p id="tx-msg" class="catalog-msg"></p>
-    <form id="tx-form" class="catalog-form">
-      <input type="hidden" id="tx-id" value="" />
-      <label>
-        Fecha
-        <input type="date" id="tx-date" required />
-      </label>
-      <label>
-        Descripción
-        <input id="tx-memo" />
-      </label>
-      <label>
-        Moneda
-        <select id="tx-currency" required></select>
-      </label>
-      <div id="tx-lines"></div>
-      <div class="tx-pie">
-        <button type="button" id="tx-add-line">Agregar línea</button>
-        <span id="tx-cuadre"></span>
-      </div>
-      <div class="actions">
-        <button type="submit" id="tx-submit">Agregar</button>
-        <button type="button" id="tx-cancel" hidden>Cancelar</button>
-      </div>
-    </form>
-    <div id="transacciones">Cargando…</div>
-    <h2>Monedas</h2>
-    <p id="monedas-msg" class="catalog-msg"></p>
-    <form id="currency-form" class="catalog-form">
-      <input type="hidden" id="currency-id" value="" />
-      <label>
-        Código
-        <input id="currency-code" name="code" required maxlength="16" />
-      </label>
-      <label>
-        Nombre
-        <input id="currency-name" name="name" required maxlength="160" />
-      </label>
-      <label>
-        Clase
-        <select id="currency-kind" name="kind" required>
-          <option value="fiat">fiat</option>
-          <option value="crypto">crypto</option>
-          <option value="security">security</option>
-        </select>
-      </label>
-      <div class="actions">
-        <button type="submit" id="currency-submit">Agregar</button>
-        <button type="button" id="currency-cancel" hidden>Cancelar</button>
-      </div>
-    </form>
-    <div id="monedas">Cargando…</div>
-    <h2>Cuentas</h2>
-    <p id="cuentas-msg" class="catalog-msg"></p>
-    <form id="account-form" class="catalog-form">
-      <input type="hidden" id="account-id" value="" />
-      <label>
-        Nombre
-        <input id="account-name" name="name" required maxlength="160" />
-      </label>
-      <label>
-        Tipo
-        <select id="account-kind" name="kind" required>
-          <option value="asset">asset</option>
-          <option value="liability">liability</option>
-          <option value="income">income</option>
-          <option value="expense" selected>expense</option>
-          <option value="equity">equity</option>
-        </select>
-      </label>
-      <label>
-        Rol
-        <select id="account-role" name="role" required>
-          <option value="cash">cash</option>
-          <option value="credit_card">credit_card</option>
-          <option value="custody">custody</option>
-          <option value="receivable">receivable</option>
-          <option value="investment">investment</option>
-          <option value="category" selected>category</option>
-          <option value="fx_gain">fx_gain</option>
-          <option value="fx_loss">fx_loss</option>
-          <option value="reconciliation_diff">reconciliation_diff</option>
-          <option value="opening">opening</option>
-        </select>
-      </label>
-      <label>
-        Sección
-        <select id="account-parent" name="parentId">
-          <option value="">Sin sección</option>
-        </select>
-      </label>
-      <label>
-        Moneda
-        <select id="account-currency" name="currencyId">
-          <option value="">Sin moneda</option>
-        </select>
-      </label>
-      <div class="actions">
-        <button type="submit" id="account-submit">Agregar</button>
-        <button type="button" id="account-cancel" hidden>Cancelar</button>
-      </div>
-    </form>
-    <div id="cuentas">Cargando…</div>
+    <main class="columnas">
+      <section>
+        <h2>Monedas</h2>
+        <p id="monedas-msg" class="catalog-msg"></p>
+        <form id="currency-form" class="catalog-form">
+          <input type="hidden" id="currency-id" value="" />
+          <label>
+            Código
+            <input id="currency-code" name="code" required maxlength="16" />
+          </label>
+          <label>
+            Nombre
+            <input id="currency-name" name="name" required maxlength="160" />
+          </label>
+          <label>
+            Clase
+            <select id="currency-kind" name="kind" required>
+              <option value="fiat">fiat</option>
+              <option value="crypto">crypto</option>
+              <option value="security">security</option>
+            </select>
+          </label>
+          <div class="actions">
+            <button type="submit" id="currency-submit">Agregar</button>
+            <button type="button" id="currency-cancel" hidden>Cancelar</button>
+          </div>
+        </form>
+        <div id="monedas">Cargando…</div>
+        <h2>Cuentas</h2>
+        <p id="cuentas-msg" class="catalog-msg"></p>
+        <form id="account-form" class="catalog-form">
+          <input type="hidden" id="account-id" value="" />
+          <label>
+            Nombre
+            <input id="account-name" name="name" required maxlength="160" />
+          </label>
+          <label>
+            Tipo
+            <select id="account-kind" name="kind" required>
+              <option value="asset">asset</option>
+              <option value="liability">liability</option>
+              <option value="income">income</option>
+              <option value="expense" selected>expense</option>
+              <option value="equity">equity</option>
+            </select>
+          </label>
+          <label>
+            Rol
+            <select id="account-role" name="role" required>
+              <option value="cash">cash</option>
+              <option value="credit_card">credit_card</option>
+              <option value="custody">custody</option>
+              <option value="receivable">receivable</option>
+              <option value="investment">investment</option>
+              <option value="category" selected>category</option>
+              <option value="fx_gain">fx_gain</option>
+              <option value="fx_loss">fx_loss</option>
+              <option value="reconciliation_diff">reconciliation_diff</option>
+              <option value="opening">opening</option>
+            </select>
+          </label>
+          <label>
+            Sección
+            <select id="account-parent" name="parentId">
+              <option value="">Sin sección</option>
+            </select>
+          </label>
+          <label>
+            Moneda
+            <select id="account-currency" name="currencyId">
+              <option value="">Sin moneda</option>
+            </select>
+          </label>
+          <div class="actions">
+            <button type="submit" id="account-submit">Agregar</button>
+            <button type="button" id="account-cancel" hidden>Cancelar</button>
+          </div>
+        </form>
+        <div id="cuentas">Cargando…</div>
+      </section>
+      <section>
+        <h2>Transacciones</h2>
+        <p id="tx-msg" class="catalog-msg"></p>
+        <form id="tx-form" class="catalog-form">
+          <input type="hidden" id="tx-id" value="" />
+          <label>
+            Fecha
+            <input type="date" id="tx-date" required />
+          </label>
+          <label>
+            Descripción
+            <input id="tx-memo" />
+          </label>
+          <label>
+            Moneda
+            <select id="tx-currency" required></select>
+          </label>
+          <div id="tx-lines"></div>
+          <div class="tx-pie">
+            <button type="button" id="tx-add-line">Agregar línea</button>
+            <span id="tx-cuadre"></span>
+          </div>
+          <div class="actions">
+            <button type="submit" id="tx-submit">Agregar</button>
+            <button type="button" id="tx-cancel" hidden>Cancelar</button>
+          </div>
+        </form>
+        <div id="transacciones">Cargando…</div>
+      </section>
+    </main>
     <script>
       const resultado = document.getElementById('resultado');
       const monedasMsg = document.getElementById('monedas-msg');
