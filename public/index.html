@@ -185,6 +185,7 @@
         list-style: none;
       }
       #monedas,
+      #tasas,
       #cuentas,
       #transacciones {
         overflow-x: auto;
@@ -252,6 +253,35 @@
           </div>
         </form>
         <div id="monedas">Cargando…</div>
+        <h2>Tasas de cambio</h2>
+        <p class="catalog-msg">USD por 1 unidad de la moneda. USD siempre vale 1.</p>
+        <p id="tasas-msg" class="catalog-msg"></p>
+        <form id="fx-form" class="catalog-form">
+          <input type="hidden" id="fx-id" value="" />
+          <label>
+            Moneda
+            <select id="fx-currency" name="currencyId" required></select>
+          </label>
+          <label>
+            Fecha
+            <input id="fx-date" name="quotedOn" type="date" required />
+          </label>
+          <label>
+            Tasa a USD
+            <input
+              id="fx-rate"
+              name="rateToUsd"
+              required
+              inputmode="decimal"
+              placeholder="0.145"
+            />
+          </label>
+          <div class="actions">
+            <button type="submit" id="fx-submit">Agregar</button>
+            <button type="button" id="fx-cancel" hidden>Cancelar</button>
+          </div>
+        </form>
+        <div id="tasas">Cargando…</div>
         <h2>Cuentas</h2>
         <p id="cuentas-msg" class="catalog-msg"></p>
         <form id="account-form" class="catalog-form">
@@ -337,7 +367,15 @@
     <script>
       const resultado = document.getElementById('resultado');
       const monedasMsg = document.getElementById('monedas-msg');
+      const tasasMsg = document.getElementById('tasas-msg');
       const cuentasMsg = document.getElementById('cuentas-msg');
+      const fxForm = document.getElementById('fx-form');
+      const fxId = document.getElementById('fx-id');
+      const fxCurrency = document.getElementById('fx-currency');
+      const fxDate = document.getElementById('fx-date');
+      const fxRate = document.getElementById('fx-rate');
+      const fxSubmit = document.getElementById('fx-submit');
+      const fxCancel = document.getElementById('fx-cancel');
       const currencyForm = document.getElementById('currency-form');
       const currencyId = document.getElementById('currency-id');
       const currencyCode = document.getElementById('currency-code');
@@ -764,22 +802,30 @@
 
       async function cargarCatalogo() {
         const monedas = document.getElementById('monedas');
+        const tasas = document.getElementById('tasas');
         const cuentas = document.getElementById('cuentas');
         try {
-          const [respuestaMonedas, respuestaCuentas] = await Promise.all([
-            fetch('/currencies'),
-            fetch('/accounts'),
-          ]);
+          const [respuestaMonedas, respuestaCuentas, respuestaTasas] =
+            await Promise.all([
+              fetch('/currencies'),
+              fetch('/accounts'),
+              fetch('/fx-rates'),
+            ]);
           if (!respuestaMonedas.ok) {
             throw new Error(await leerError(respuestaMonedas));
           }
           if (!respuestaCuentas.ok) {
             throw new Error(await leerError(respuestaCuentas));
           }
+          if (!respuestaTasas.ok) {
+            throw new Error(await leerError(respuestaTasas));
+          }
           const currencies = await respuestaMonedas.json();
           const accounts = await respuestaCuentas.json();
+          const rates = await respuestaTasas.json();
           catalogAccounts = accounts;
           rellenarSelectores(currencies, accounts, accountId.value || undefined);
+          rellenarSelectorTasas(currencies);
 
           monedas.replaceChildren(
             tabla(
@@ -794,12 +840,25 @@
             ),
           );
 
+          tasas.replaceChildren(
+            tabla(
+              ['Moneda', 'Fecha', 'USD por unidad', 'Acciones'],
+              rates.map((row) => [
+                row.currency,
+                row.quotedOn,
+                row.rateToUsd,
+                accionesTasa(row),
+              ]),
+            ),
+          );
+
           cuentas.replaceChildren(renderArbolCuentas(accounts));
           actualizarCatalogoTx(currencies);
           await cargarTransacciones();
         } catch (error) {
           const mensaje = error instanceof Error ? error.message : String(error);
           monedas.textContent = mensaje;
+          tasas.textContent = mensaje;
           cuentas.textContent = mensaje;
         }
       }
@@ -898,6 +957,149 @@
         resetAccountForm();
         setMsg(cuentasMsg, '');
       });
+
+      function fechaLocal() {
+        const d = new Date();
+        const mes = String(d.getMonth() + 1).padStart(2, '0');
+        const dia = String(d.getDate()).padStart(2, '0');
+        return `${d.getFullYear()}-${mes}-${dia}`;
+      }
+
+      function rellenarSelectorTasas(currencies) {
+        const actual = fxCurrency.value;
+        const opciones = currencies.filter((m) => !m.isPresentation);
+        fxCurrency.replaceChildren(
+          ...opciones.map((m) => {
+            const option = document.createElement('option');
+            option.value = m.id;
+            option.textContent = `${m.code} · ${m.name}`;
+            return option;
+          }),
+        );
+        if (opciones.some((m) => m.id === actual)) {
+          fxCurrency.value = actual;
+        }
+      }
+
+      function resetFxForm() {
+        fxId.value = '';
+        fxRate.value = '';
+        fxDate.value = fechaLocal();
+        fxSubmit.textContent = 'Agregar';
+        fxCancel.hidden = true;
+      }
+
+      function editarTasa(row) {
+        fxId.value = row.id;
+        fxCurrency.value = row.currencyId;
+        fxDate.value = row.quotedOn;
+        fxRate.value = row.rateToUsd;
+        fxSubmit.textContent = 'Guardar';
+        fxCancel.hidden = false;
+        setMsg(tasasMsg, `Editando ${row.currency} del ${row.quotedOn}`);
+        fxRate.focus();
+      }
+
+      async function eliminarTasa(row) {
+        const ok = window.confirm(
+          `¿Eliminar la tasa de ${row.currency} del ${row.quotedOn}?`,
+        );
+        if (!ok) {
+          return;
+        }
+        setMsg(tasasMsg, `Eliminando ${row.currency}…`);
+        try {
+          const respuesta = await fetch(`/fx-rates/${row.id}`, {
+            method: 'DELETE',
+          });
+          if (!respuesta.ok) {
+            setMsg(tasasMsg, await leerError(respuesta), true);
+            return;
+          }
+          setMsg(tasasMsg, `Eliminada ${row.currency} del ${row.quotedOn}`);
+          if (fxId.value === row.id) {
+            resetFxForm();
+          }
+          await cargarCatalogo();
+        } catch (error) {
+          setMsg(
+            tasasMsg,
+            error instanceof Error ? error.message : String(error),
+            true,
+          );
+        }
+      }
+
+      function accionesTasa(row) {
+        if (row.isPresentation) {
+          return 'fija';
+        }
+        const wrap = document.createElement('div');
+        wrap.className = 'row-actions';
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.textContent = 'Editar';
+        editBtn.addEventListener('click', () => editarTasa(row));
+        wrap.appendChild(editBtn);
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.textContent = 'Eliminar';
+        deleteBtn.addEventListener('click', () => {
+          void eliminarTasa(row);
+        });
+        wrap.appendChild(deleteBtn);
+        return wrap;
+      }
+
+      fxForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const payload = {
+          currencyId: fxCurrency.value,
+          quotedOn: fxDate.value,
+          rateToUsd: fxRate.value.trim().replace(',', '.'),
+        };
+        const editingId = fxId.value;
+        const creando = !editingId;
+        setMsg(tasasMsg, creando ? 'Agregando…' : 'Guardando…');
+        try {
+          const respuesta = await fetch(
+            creando ? '/fx-rates' : `/fx-rates/${editingId}`,
+            {
+              method: creando ? 'POST' : 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            },
+          );
+          if (!respuesta.ok) {
+            setMsg(tasasMsg, await leerError(respuesta), true);
+            return;
+          }
+          const guardada = await respuesta.json();
+          setMsg(
+            tasasMsg,
+            creando
+              ? `Agregada ${guardada.currency} del ${guardada.quotedOn}`
+              : `Actualizada ${guardada.currency} del ${guardada.quotedOn}`,
+          );
+          resetFxForm();
+          await cargarCatalogo();
+        } catch (error) {
+          setMsg(
+            tasasMsg,
+            error instanceof Error ? error.message : String(error),
+            true,
+          );
+        }
+      });
+
+      fxCancel.addEventListener('click', () => {
+        resetFxForm();
+        setMsg(tasasMsg, '');
+      });
+
+      resetFxForm();
 
       document.getElementById('health-form').addEventListener('submit', (event) => {
         event.preventDefault();

@@ -7,7 +7,13 @@ import { join } from 'path';
     ServeStaticModule.forRoot({
       rootPath: join(process.cwd(), 'public'),
       serveRoot: '/',
-      exclude: ['/health', '/currencies', '/accounts', '/transactions'],
+      exclude: [
+        '/health',
+        '/currencies',
+        '/accounts',
+        '/transactions',
+        '/fx-rates',
+      ],
     }),
   ],
 })

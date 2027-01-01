@@ -126,8 +126,9 @@ export class CurrenciesService {
       await this.currencies.remove(row);
     } catch (error) {
       if (error instanceof QueryFailedError) {
-        const code = (error as QueryFailedError & { driverError?: { code?: string } })
-          .driverError?.code;
+        const code = (
+          error as QueryFailedError & { driverError?: { code?: string } }
+        ).driverError?.code;
         if (code === '23503') {
           throw new ConflictException(
             `No se puede eliminar ${row.code}: está en uso en cuentas, tasas u otros registros`,
@@ -168,7 +169,9 @@ export class CurrenciesService {
     }
     const name = raw.trim();
     if (name.length > 160) {
-      throw new BadRequestException('El nombre no puede superar 160 caracteres');
+      throw new BadRequestException(
+        'El nombre no puede superar 160 caracteres',
+      );
     }
     return name;
   }

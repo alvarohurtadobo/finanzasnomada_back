@@ -4,6 +4,9 @@ Registro de decisiones de diseño, la más nueva arriba. Cada una dice qué se d
 
 ## Tomadas
 
+### 2026-12-31 · Tasas de cambio
+- `rate_to_usd` es cuántos USD vale 1 unidad de la moneda. USD, la moneda de presentación, siempre vale 1 y no se registran tasas para ella. Responde al punto 1.
+
 ### 2026-12-27 · CRUD simple de transacciones
 - El CRUD de `/transactions` maneja solo transacciones `posted` y guarda cabecera y líneas juntas. Editar reemplaza el asiento completo (`PUT`).
 - Una cuenta con movimientos no puede cambiar de moneda, para que el `quantity` de sus líneas siga siendo válido. Responde a los puntos 1 y 5.
